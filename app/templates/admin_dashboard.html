@@ -1,0 +1,1166 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block css %}
+<link rel="stylesheet" href="{% static 'css/admin_dashboard.css' %}">
+<script src="https://unpkg.com/lucide@latest"></script>
+{% endblock css %}
+
+{% block content %}
+{% include 'navbar.html' %}
+
+<main class="dash">
+    <div class="dash-wrap">
+        <div class="dashboard-messages" aria-live="polite" aria-atomic="true"></div>
+        <header class="dash-header">
+            <div class="dash-heading">
+                <p class="dash-kicker">Disaster Dashboard</p>
+                <h1>Admin Dashboard</h1>
+                <p>Manage disasters and review submissions.</p>
+            </div>
+            <div class="actions-row dash-header-actions">
+                <a href="{% url 'general_dashboard' %}" class="btn btn-secondary">Back to General Dashboard</a>
+            </div>
+        </header>
+
+        <section class="dash-block dash-controls">
+            <label for="disaster-select" class="field-label">Select a disaster to view:</label>
+            <select id="disaster-select" class="select-field" onchange="if(this.value) window.location.href=this.value;">
+                <option value="">-- Select a Disaster --</option>
+                {% for disaster_item in disasters %}
+                    <option value="{% url 'edit_disaster' disaster_item.id %}" {% if disaster and disaster.id == disaster_item.id %}selected{% endif %}>
+                        {{ disaster_item.name }}
+                    </option>
+                {% empty %}
+                    <option disabled>No disasters yet.</option>
+                {% endfor %}
+            </select>
+            
+            {% if disaster %}
+                <a href="{% url 'submissions_full_disaster' disaster.id %}" class="btn btn-secondary">View Disaster Submissions</a>
+            {% else %}
+                <a href="{% url 'submissions_full' %}" class="btn btn-secondary">View All Submissions</a>
+            {% endif %}
+        </section>
+
+        <section class="dash-stats">  
+            <article class="stat-card">
+                <h3>Volunteers</h3>
+                <p>{{ volunteer_count }}</p>
+                <span class="stat-note">{{ flagged_count }} flagged</span>
+            </article>
+            <article class="stat-card">
+                <h3>Donations</h3>
+                <p>{{ donation_count }}</p>
+                <span class="stat-note">{{ donation_flagged_count }} flagged</span>
+            </article>
+            <article class="stat-card">
+                <h3>Total Value</h3>
+                <p>{{ total_value }}</p>
+            </article>
+            <article class="stat-card">
+                <h3>Total Hours</h3>
+                <p>{{ total_hours }}</p>
+            </article>
+        </section>
+
+        <section class="dash-toggle" role="tablist" aria-label="Submission Toggle">
+            <button class="dash-tab {% if active_tab == 'volunteers-panel' %}is-active{% endif %}" type="button" role="tab" aria-selected="{% if active_tab == 'volunteers-panel' %}true{% else %}false{% endif %}" data-target="volunteers-panel">Volunteer Submissions (<span class="js-tab-count" data-count-target="volunteers-panel">{{ volunteer_tab_count }}</span>)</button>
+            <button class="dash-tab {% if active_tab == 'donations-panel' %}is-active{% endif %}" type="button" role="tab" aria-selected="{% if active_tab == 'donations-panel' %}true{% else %}false{% endif %}" data-target="donations-panel">Donation Submissions (<span class="js-tab-count" data-count-target="donations-panel">{{ donation_tab_count }}</span>)</button>
+            <button class="dash-tab {% if active_tab == 'flagged-panel' %}is-active{% endif %}" type="button" role="tab" aria-selected="{% if active_tab == 'flagged-panel' %}true{% else %}false{% endif %}" data-target="flagged-panel">Flagged Forms (<span class="js-tab-count" data-count-target="flagged-panel">{{ flagged_tab_count }}</span>)</button>
+            <button class="dash-tab {% if active_tab == 'analytics-panel' %}is-active{% endif %}" type="button" role="tab" aria-selected="{% if active_tab == 'analytics-panel' %}true{% else %}false{% endif %}" data-target="analytics-panel">Analytics</button>
+            <button class="dash-tab {% if active_tab == 'settings-panel' %}is-active{% endif %}" type="button" role="tab" aria-selected="{% if active_tab == 'settings-panel' %}true{% else %}false{% endif %}" data-target="settings-panel">Settings</button>
+            <button class="dash-tab {% if active_tab == 'trash-panel' %}is-active{% endif %}" type="button" role="tab" aria-selected="{% if active_tab == 'trash-panel' %}true{% else %}false{% endif %}" data-target="trash-panel">Trash (<span class="js-tab-count" data-count-target="trash-panel">{{ trash_count }}</span>)</button>
+        </section>
+
+        <section id="volunteers-panel" class="dash-grid tab-panel" {% if active_tab != 'volunteers-panel' %}hidden{% endif %}>
+            <article class="dash-block">
+                <div class="dash-toolbar-head">
+                    <div>
+                        <h2>Volunteers</h2>
+                        <p class="dash-toolbar-subtitle">Search, filter, export, and select volunteer submissions.</p>
+                    </div>
+                    <div class="actions-row dash-toolbar-actions">
+                        <button class="btn js-export-selected" type="button" data-panel-target="volunteers-panel" data-export-url="{% url 'export_csv' %}" data-disaster-id="{{ disaster.id|default:'' }}">Export Volunteer CSV</button>
+                    </div>
+                </div>
+
+                <div class="dash-toolbar-body">
+                    <form method="GET" class="search-form dash-search-form">
+                        <input type="hidden" name="active_tab" value="volunteers-panel">
+                        <label class="dash-search-input-wrap" aria-label="Search submissions">
+                            <input type="text" name="q" placeholder="Search submissions" value="{{ query|default_if_none:'' }}">
+                        </label>
+                    </form>
+
+                    <form method="get" class="filter-form filter-select-form dash-panel-filter">
+                        <input type="hidden" name="q" value="{{ query|default_if_none:'' }}">
+                        <input type="hidden" name="active_tab" value="volunteers-panel">
+                        <div class="filter-select-wrap">
+                            {{ volunteer_filter.form.skilled_worker.label_tag }}
+                            {{ volunteer_filter.form.skilled_worker }}
+                        </div>
+                        <div class="filter-select-wrap">
+                            {{ volunteer_filter.form.order_by.label_tag }}
+                            {{ volunteer_filter.form.order_by }}
+                        </div>
+                        <div class="actions-row">
+                            <button type="submit" class="btn">Apply Filters</button>
+                            <a href="{% url 'admin_dashboard' %}" class="btn btn-secondary">Reset</a>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="dash-select-row">
+                    <label class="select-all-control">
+                        <input class="js-select-all-rows" type="checkbox" data-panel-target="volunteers-panel">
+                        <span>Select All</span>
+                    </label>
+                </div>
+
+                <div class="table-shell">
+                    <table class="submission-table">
+                        <thead>
+                            <tr>
+                                <th class="selection-col">Select</th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Location</th>
+                                <th>Hours</th>
+                                <th>Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for volunteer in volunteers %}
+                                <tr>
+                                    <td data-label="Select" class="selection-col">
+                                        <input type="checkbox" class="js-admin-select-row" data-panel-target="volunteers-panel" data-record-id="{{ volunteer.id }}" aria-label="Select volunteer {{ volunteer.name }}">
+                                    </td>
+                                    <td data-label="Name">
+                                        <strong>{{ volunteer.name }}</strong>
+                                    </td>
+                                    <td data-label="Email">{% if volunteer.contact_method == 'email' %}{{ volunteer.email|default:'N/A' }}{% else %}N/A{% endif %}</td>
+                                    <td data-label="Phone">{% if volunteer.contact_method == 'phone' %}{{ volunteer.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</td>
+                                    <td data-label="Location">{{ volunteer.location_volunteered|default:'N/A' }}</td>
+                                    <td data-label="Hours">{{ volunteer.total_hours }}</td>
+                                    <td data-label="Date">{{ volunteer.date_of_work|date:"n/j/Y" }}</td>
+                                    <td data-label="Actions">
+                                        <div class="actions-row table-actions">
+                                            <button class="details-icon-btn open-modal-btn" data-target="modal-volunteer-{{ volunteer.id }}" type="button" aria-label="View details">
+                                                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M11.9944 15.5C13.9274 15.5 15.4944 13.933 15.4944 12C15.4944 10.067 13.9274 8.5 11.9944 8.5C10.0614 8.5 8.49439 10.067 8.49439 12C8.49439 13.933 10.0614 15.5 11.9944 15.5ZM11.9944 13.4944C11.1691 13.4944 10.5 12.8253 10.5 12C10.5 11.1747 11.1691 10.5056 11.9944 10.5056C12.8197 10.5056 13.4888 11.1747 13.4888 12C13.4888 12.8253 12.8197 13.4944 11.9944 13.4944Z" fill="currentColor"></path>
+                                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5C7.18879 5 3.9167 7.60905 2.1893 9.47978C0.857392 10.9222 0.857393 13.0778 2.1893 14.5202C3.9167 16.391 7.18879 19 12 19C16.8112 19 20.0833 16.391 21.8107 14.5202C23.1426 13.0778 23.1426 10.9222 21.8107 9.47978C20.0833 7.60905 16.8112 5 12 5ZM3.65868 10.8366C5.18832 9.18002 7.9669 7 12 7C16.0331 7 18.8117 9.18002 20.3413 10.8366C20.9657 11.5128 20.9657 12.4872 20.3413 13.1634C18.8117 14.82 16.0331 17 12 17C7.9669 17 5.18832 14.82 3.65868 13.1634C3.03426 12.4872 3.03426 11.5128 3.65868 10.8366Z" fill="currentColor"></path>
+                                                </svg>
+                                            </button>
+                                            <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button">{% if volunteer.flagged %}<i data-lucide="flag-off"></i>{% else %}<i data-lucide="flag"></i>{% endif %}</button>
+                                            <form method="POST" action="{% url 'delete_volunteer' volunteer.id %}" class="js-ajax-action">
+                                                {% csrf_token %}
+                                                <button class="btn-danger" type="submit"><i data-lucide="trash-2"></i></button>
+                                            </form>
+                                        </div>
+
+                                        <div id="modal-volunteer-{{ volunteer.id }}" class="modal" aria-hidden="true">
+                                            <div class="modal-content modal-content--submission submission-modal" role="dialog" aria-modal="true" aria-labelledby="volunteerDetailsTitle-{{ volunteer.id }}">
+                                                <span class="close" aria-label="Close">&times;</span>
+
+                                                <header class="submission-modal-head">
+                                                    <h3 id="volunteerDetailsTitle-{{ volunteer.id }}">Volunteer Report</h3>
+                                                    <p class="submission-modal-disaster">{% if volunteer.disaster %}{{ volunteer.disaster.name }}{% else %}N/A{% endif %}</p>
+                                                    <p class="submission-modal-date">Submitted: {{ volunteer.created_at|date:"n/j/Y, g:i:s A" }}</p>
+                                                </header>
+
+                                                <div class="submission-modal-divider"></div>
+
+                                                {% if volunteer.flagged %}
+                                                    <div class="submission-flag-wrap">
+                                                        <span class="flag-badge">Flagged</span>
+                                                    </div>
+                                                {% endif %}
+
+                                                <div class="submission-id-card">
+                                                    <p class="submission-k">Submission ID</p>
+                                                    <p class="submission-v submission-v--mono">{{ volunteer.id }}</p>
+                                                </div>
+
+                                                <section class="submission-section">
+                                                    <h4>Personal Information</h4>
+                                                    <div class="submission-grid">
+                                                        <div class="submission-field"><p class="submission-k">Full Name</p><p class="submission-v">{{ volunteer.name }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Email Address</p><p class="submission-v">{% if volunteer.contact_method == 'email' %}{{ volunteer.email|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Phone Number</p><p class="submission-v">{% if volunteer.contact_method == 'phone' %}{{ volunteer.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Preferred Contact</p><p class="submission-v">{{ volunteer.get_contact_method_display|default:'N/A' }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Location</p><p class="submission-v">{{ volunteer.location_volunteered|default:'N/A' }}</p></div>
+                                                    </div>
+                                                </section>
+
+                                                <section class="submission-section">
+                                                    <h4>Contribution Details</h4>
+                                                    <div class="submission-grid">
+                                                        <div class="submission-field"><p class="submission-k">Hours Volunteered</p><p class="submission-v submission-v--accent">{{ volunteer.total_hours }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Service Date</p><p class="submission-v">{{ volunteer.date_of_work|date:"n/j/Y" }}</p></div>
+                                                        <div class="submission-field submission-field--full"><p class="submission-k">Work Description</p><p class="submission-v">{{ volunteer.work_desc|default:'N/A' }}</p></div>
+                                                        {% if volunteer.notes %}
+                                                            <div class="submission-field submission-field--full"><p class="submission-k">Notes</p><p class="submission-v">{{ volunteer.notes }}</p></div>
+                                                        {% endif %}
+                                                    </div>
+                                                </section>
+
+                                                <section class="submission-section">
+                                                    <h4>Equipment Information</h4>
+                                                    <div class="submission-grid">
+                                                        <div class="submission-field"><p class="submission-k">Equipment Type</p><p class="submission-v">{{ volunteer.get_equipment_display|default:'N/A' }}</p></div>
+                                                        {% if volunteer.other_equipment %}
+                                                            <div class="submission-field"><p class="submission-k">Other Equipment</p><p class="submission-v">{{ volunteer.other_equipment }}</p></div>
+                                                        {% endif %}
+                                                        {% if volunteer.equipment_make_model %}
+                                                            <div class="submission-field"><p class="submission-k">Make / Model</p><p class="submission-v">{{ volunteer.equipment_make_model }}</p></div>
+                                                        {% endif %}
+                                                        {% if volunteer.equipment_hours %}
+                                                            <div class="submission-field"><p class="submission-k">Equipment Hours</p><p class="submission-v">{{ volunteer.equipment_hours }}</p></div>
+                                                        {% endif %}
+                                                        <div class="submission-field"><p class="submission-k">Skilled Worker Response</p><p class="submission-v">{{ volunteer.get_skilled_worker_display|default:'N/A' }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Confirmed Skilled Worker</p><p class="submission-v">{% if volunteer.confirmed_skilled_worker %}Yes{% else %}No{% endif %}</p></div>
+                                                    </div>
+                                                </section>
+
+                                                {% if volunteer.flagged_reason %}
+                                                    <section class="submission-section">
+                                                        <h4>Flagged Reasons</h4>
+                                                        <div class="reason-list">
+                                                            {% for reason in volunteer.flagged_reason %}
+                                                                <span class="reason-tag">{{ reason }}</span>
+                                                            {% endfor %}
+                                                        </div>
+                                                    </section>
+                                                {% endif %}
+
+                                                <div class="submission-modal-divider submission-modal-divider--actions"></div>
+
+                                                <section class="actions-section">
+                                                    <h4>Actions</h4>
+                                                    <div class="actions-row">
+                                                        {% if volunteer.flagged %}
+                                                            <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button" aria-label="Unflag submission"><i data-lucide="flag-off"></i></button>
+                                                        {% else %}
+                                                            <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button" aria-label="Flag submission"><i data-lucide="flag"></i></button>
+                                                        {% endif %}
+
+                                                        <button data-volunteer-id="{{ volunteer.id }}" class="skilled-icon-btn js-toggle-skilled" type="button" aria-label="{% if volunteer.confirmed_skilled_worker %}Unmark skilled worker{% else %}Mark skilled worker{% endif %}">{% if volunteer.confirmed_skilled_worker %}<svg fill="#000000" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <path d="M213.333 960c0-167.36 56-321.707 149.44-446.4L1406.4 1557.227c-124.693 93.44-279.04 149.44-446.4 149.44-411.627 0-746.667-335.04-746.667-746.667m1493.334 0c0 167.36-56 321.707-149.44 446.4L513.6 362.773c124.693-93.44 279.04-149.44 446.4-149.44 411.627 0 746.667 335.04 746.667 746.667M960 0C429.76 0 0 429.76 0 960s429.76 960 960 960 960-429.76 960-960S1490.24 0 960 0" fill-rule="evenodd"></path> </g></svg><span class="skilled-icon-label">{% if volunteer.confirmed_skilled_worker %}Unmark skilled{% else %}Mark skilled{% endif %}</span>{% else %}<svg fill="#000000" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <path d="M1743.858 267.012 710.747 1300.124 176.005 765.382 0 941.387l710.747 710.871 1209.24-1209.116z" fill-rule="evenodd"></path> </g></svg><span class="skilled-icon-label">{% if volunteer.confirmed_skilled_worker %}Unmark skilled{% else %}Mark skilled{% endif %}</span>{% endif %}</button>
+
+                                                        {% if volunteer.deleted %}
+                                                            <form method="POST" action="{% url 'restore_volunteer' volunteer.id %}" class="js-ajax-action">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn restore-btn"><i data-lucide="rotate-ccw"></i><span>Restore Submission</span></button>
+                                                            </form>
+                                                            <form method="POST" action="{% url 'permanent_delete_volunteer' volunteer.id %}" class="js-ajax-action" data-confirm-message="Are you sure you want to permanently delete this volunteer? This action cannot be undone.">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn btn-danger">Permanently Delete</button>
+                                                            </form>
+                                                        {% else %}
+                                                            <form method="POST" action="{% url 'delete_volunteer' volunteer.id %}">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn-danger delete-icon-btn" aria-label="Move to trash"><i data-lucide="trash-2"></i></button>
+                                                            </form>
+                                                        {% endif %}
+                                                    </div>
+                                                </section>
+
+                                                <footer class="submission-modal-foot">
+
+                                                </footer>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td class="dash-empty" colspan="8">No volunteers yet.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+        </section>
+
+        <section id="donations-panel" class="dash-grid tab-panel" {% if active_tab != 'donations-panel' %}hidden{% endif %}>
+            <article class="dash-block">
+                <div class="dash-toolbar-head">
+                    <div>
+                        <h2>Donations</h2>
+                        <p class="dash-toolbar-subtitle">Search, filter, export, and select donation submissions.</p>
+                    </div>
+                    <div class="actions-row dash-toolbar-actions">
+                        <button class="btn js-export-selected" type="button" data-panel-target="donations-panel" data-export-url="{% url 'export_donations_csv' %}" data-disaster-id="{{ disaster.id|default:'' }}">Export Donations CSV</button>
+                    </div>
+                </div>
+
+                <div class="dash-toolbar-body">
+                    <form method="GET" class="search-form dash-search-form">
+                        <input type="hidden" name="active_tab" value="donations-panel">
+                        <label class="dash-search-input-wrap" aria-label="Search submissions">
+                            <input type="text" name="q" placeholder="Search submissions" value="{{ query|default_if_none:'' }}">
+                        </label>
+                    </form>
+
+                    <form method="get" class="filter-form filter-select-form dash-panel-filter">
+                        <input type="hidden" name="q" value="{{ query|default_if_none:'' }}">
+                        <input type="hidden" name="active_tab" value="donations-panel">
+                        <div class="filter-select-wrap">
+                            {{ donation_filter.form.order_by.label_tag }}
+                            {{ donation_filter.form.order_by }}
+                        </div>
+                        <div class="actions-row">
+                            <button type="submit" class="btn">Apply Donation Sort</button>
+                            <a href="{% url 'admin_dashboard' %}" class="btn btn-secondary">Reset</a>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="dash-select-row">
+                    <label class="select-all-control">
+                        <input class="js-select-all-rows" type="checkbox" data-panel-target="donations-panel">
+                        <span>Select All</span>
+                    </label>
+                </div>
+
+                <div class="table-shell">
+                    <table class="submission-table">
+                        <thead>
+                            <tr>
+                                <th class="selection-col">Select</th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Location</th>
+                                <th>Hours</th>
+                                <th>Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for donation in donations %}
+                                <tr>
+                                    <td data-label="Select" class="selection-col">
+                                        <input type="checkbox" class="js-admin-select-row" data-panel-target="donations-panel" data-record-id="{{ donation.id }}" aria-label="Select donation {{ donation.name }}">
+                                    </td>
+                                    <td data-label="Name">
+                                        <strong>{{ donation.name }}</strong>
+                                    </td>
+                                    <td data-label="Email">{% if donation.contact_method == 'email' %}{{ donation.email|default:'N/A' }}{% else %}N/A{% endif %}</td>
+                                    <td data-label="Phone">{% if donation.contact_method == 'phone' %}{{ donation.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</td>
+                                    <td data-label="Location">{{ donation.location_donated|default:'N/A' }}</td>
+                                    <td data-label="Hours">{{ donation.total_hours }}</td>
+                                    <td data-label="Date">{{ donation.date_of_donation|date:"n/j/Y" }}</td>
+                                    <td data-label="Actions">
+                                        <div class="actions-row table-actions">
+                                            <button class="details-icon-btn open-modal-btn" data-target="modal-donation-{{ donation.id }}" type="button" aria-label="View details">
+                                                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M11.9944 15.5C13.9274 15.5 15.4944 13.933 15.4944 12C15.4944 10.067 13.9274 8.5 11.9944 8.5C10.0614 8.5 8.49439 10.067 8.49439 12C8.49439 13.933 10.0614 15.5 11.9944 15.5ZM11.9944 13.4944C11.1691 13.4944 10.5 12.8253 10.5 12C10.5 11.1747 11.1691 10.5056 11.9944 10.5056C12.8197 10.5056 13.4888 11.1747 13.4888 12C13.4888 12.8253 12.8197 13.4944 11.9944 13.4944Z" fill="currentColor"></path>
+                                                    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5C7.18879 5 3.9167 7.60905 2.1893 9.47978C0.857392 10.9222 0.857393 13.0778 2.1893 14.5202C3.9167 16.391 7.18879 19 12 19C16.8112 19 20.0833 16.391 21.8107 14.5202C23.1426 13.0778 23.1426 10.9222 21.8107 9.47978C20.0833 7.60905 16.8112 5 12 5ZM3.65868 10.8366C5.18832 9.18002 7.9669 7 12 7C16.0331 7 18.8117 9.18002 20.3413 10.8366C20.9657 11.5128 20.9657 12.4872 20.3413 13.1634C18.8117 14.82 16.0331 17 12 17C7.9669 17 5.18832 14.82 3.65868 13.1634C3.03426 12.4872 3.03426 11.5128 3.65868 10.8366Z" fill="currentColor"></path>
+                                                </svg>
+                                            </button>
+                                            <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag flag-btn" type="button">{% if donation.flagged %}<i data-lucide="flag-off"></i>{% else %}<i data-lucide="flag"></i>{% endif %}</button>
+                                            <form method="POST" action="{% url 'delete_donation' donation.id %}">
+                                                {% csrf_token %}
+                                                <button class="btn-danger delete-icon-btn" type="submit" aria-label="Move to trash"><i data-lucide="trash-2"></i></button>
+                                            </form>
+                                        </div>
+
+                                        <div id="modal-donation-{{ donation.id }}" class="modal" aria-hidden="true">
+                                            <div class="modal-content modal-content--submission submission-modal" role="dialog" aria-modal="true" aria-labelledby="donationDetailsTitle-{{ donation.id }}">
+                                                <span class="close" aria-label="Close">&times;</span>
+                                                <div class="submission-modal-top">
+                                                </div>
+
+                                                <header class="submission-modal-head">
+                                                    <h3>Donation Report</h3>
+                                                    <p class="submission-modal-disaster">{% if donation.disaster %}{{ donation.disaster.name }}{% else %}N/A{% endif %}</p>
+                                                    <p class="submission-modal-date">Submitted: {{ donation.created_at|date:"n/j/Y, g:i:s A" }}</p>
+                                                </header>
+
+                                                <div class="submission-modal-divider"></div>
+
+                                                {% if donation.flagged %}
+                                                    <div class="submission-flag-wrap">
+                                                        <span class="flag-badge">Flagged</span>
+                                                    </div>
+                                                {% endif %}
+
+                                                <div class="submission-id-card">
+                                                    <p class="submission-k">Submission ID</p>
+                                                    <p class="submission-v submission-v--mono">{{ donation.id }}</p>
+                                                </div>
+
+                                                <section class="submission-section">
+                                                    <h4>Personal Information</h4>
+                                                    <div class="submission-grid">
+                                                        <div class="submission-field"><p class="submission-k">Full Name</p><p class="submission-v">{{ donation.name }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Email Address</p><p class="submission-v">{% if donation.contact_method == 'email' %}{{ donation.email|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Phone Number</p><p class="submission-v">{% if donation.contact_method == 'phone' %}{{ donation.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Preferred Contact</p><p class="submission-v">{{ donation.get_contact_method_display|default:'N/A' }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Location</p><p class="submission-v">{{ donation.location_donated|default:'N/A' }}</p></div>
+                                                    </div>
+                                                </section>
+
+                                                <section class="submission-section">
+                                                    <h4>Donation Details</h4>
+                                                    <div class="submission-grid">
+                                                        <div class="submission-field"><p class="submission-k">Hours</p><p class="submission-v submission-v--accent">{{ donation.total_hours }}</p></div>
+                                                        <div class="submission-field"><p class="submission-k">Donation Type</p><p class="submission-v">{{ donation.get_donation_type_display|default:'N/A' }}</p></div>
+                                                        {% if donation.material_type %}
+                                                            <div class="submission-field"><p class="submission-k">Material Type</p><p class="submission-v">{{ donation.material_type }}</p></div>
+                                                        {% endif %}
+                                                        {% if donation.equipment_type %}
+                                                            <div class="submission-field"><p class="submission-k">Equipment Type</p><p class="submission-v">{{ donation.equipment_type }}</p></div>
+                                                        {% endif %}
+                                                        {% if donation.other_donation_type %}
+                                                            <div class="submission-field"><p class="submission-k">Other Donation Type</p><p class="submission-v">{{ donation.other_donation_type }}</p></div>
+                                                        {% endif %}
+                                                        <div class="submission-field"><p class="submission-k">Donation Date</p><p class="submission-v">{{ donation.date_of_donation|date:"n/j/Y" }}</p></div>
+                                                        <div class="submission-field submission-field--full"><p class="submission-k">Description</p><p class="submission-v">{{ donation.work_desc|default:'N/A' }}</p></div>
+                                                        {% if donation.notes %}
+                                                            <div class="submission-field submission-field--full"><p class="submission-k">Notes</p><p class="submission-v">{{ donation.notes }}</p></div>
+                                                        {% endif %}
+                                                    </div>
+                                                </section>
+
+                                                {% if donation.flagged_reason %}
+                                                    <section class="submission-section">
+                                                        <h4>Flagged Reasons</h4>
+                                                        <div class="reason-list">
+                                                            {% for reason in donation.flagged_reason %}
+                                                                <span class="reason-tag">{{ reason }}</span>
+                                                            {% endfor %}
+                                                        </div>
+                                                    </section>
+                                                {% endif %}
+
+                                                <div class="submission-modal-divider submission-modal-divider--actions"></div>
+
+                                                <section class="actions-section">
+                                                    <h4>Actions</h4>
+                                                    <div class="actions-row">
+                                                        {% if donation.flagged %}
+                                                            <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag" type="button" aria-label="Unflag submission"><i data-lucide="flag-off"></i></button>
+                                                        {% else %}
+                                                            <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag" type="button" aria-label="Flag submission"><i data-lucide="flag"></i></button>
+                                                        {% endif %}
+
+                                                        {% if donation.deleted %}
+                                                            <form method="POST" action="{% url 'restore_donation' donation.id %}">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn restore-btn"><i data-lucide="rotate-ccw"></i><span>Restore Submission</span></button>
+                                                            </form>
+                                                            <form method="POST" action="{% url 'permanent_delete_donation' donation.id %}">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn btn-danger">Permanently Delete</button>
+                                                            </form>
+                                                        {% else %}
+                                                            <form method="POST" action="{% url 'delete_donation' donation.id %}" class="js-ajax-action">
+                                                                {% csrf_token %}
+                                                                <button type="submit" class="btn-danger delete-icon-btn" aria-label="Move to trash"><i data-lucide="trash-2"></i></button>
+                                                            </form>
+                                                        {% endif %}
+                                                    </div>
+                                                </section>
+
+                                                <footer class="submission-modal-foot">
+                                                </footer>
+    </div>
+</div>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td class="dash-empty" colspan="8">No donations yet.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+        </section>
+
+        <section id="flagged-panel" class="dash-grid tab-panel" {% if active_tab != 'flagged-panel' %}hidden{% endif %}>
+            <article class="dash-block">
+                <h2>Flagged Volunteers</h2>
+                <ul class="record-list">
+                    {% for volunteer in flagged_volunteers %}
+                            <li class="record-item">
+                                <div>
+                                    <strong>{{ volunteer.name }}</strong>
+                                    <span> {{ volunteer.date_of_work }} | {{ volunteer.total_hours }} hrs</span>
+                                </div>
+                                <div class="flagged-reason-slot">
+                                    {% if volunteer.flagged_reason %}
+                                        <div class="reason-list">
+                                            {% for reason in volunteer.flagged_reason %}
+                                                <span class="reason-tag">{{ reason }}</span>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <div class="reason-list">
+                                            <span class="reason-tag">Flagged</span>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                <div class="actions-row">
+                                    <button class="details-icon-btn open-modal-btn" data-target="modal-flagged-volunteer-{{ volunteer.id }}" type="button" aria-label="View details">
+                                        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                            <path fill-rule="evenodd" clip-rule="evenodd" d="M11.9944 15.5C13.9274 15.5 15.4944 13.933 15.4944 12C15.4944 10.067 13.9274 8.5 11.9944 8.5C10.0614 8.5 8.49439 10.067 8.49439 12C8.49439 13.933 10.0614 15.5 11.9944 15.5ZM11.9944 13.4944C11.1691 13.4944 10.5 12.8253 10.5 12C10.5 11.1747 11.1691 10.5056 11.9944 10.5056C12.8197 10.5056 13.4888 11.1747 13.4888 12C13.4888 12.8253 12.8197 13.4944 11.9944 13.4944Z" fill="currentColor"></path>
+                                            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5C7.18879 5 3.9167 7.60905 2.1893 9.47978C0.857392 10.9222 0.857393 13.0778 2.1893 14.5202C3.9167 16.391 7.18879 19 12 19C16.8112 19 20.0833 16.391 21.8107 14.5202C23.1426 13.0778 23.1426 10.9222 21.8107 9.47978C20.0833 7.60905 16.8112 5 12 5ZM3.65868 10.8366C5.18832 9.18002 7.9669 7 12 7C16.0331 7 18.8117 9.18002 20.3413 10.8366C20.9657 11.5128 20.9657 12.4872 20.3413 13.1634C18.8117 14.82 16.0331 17 12 17C7.9669 17 5.18832 14.82 3.65868 13.1634C3.03426 12.4872 3.03426 11.5128 3.65868 10.8366Z" fill="currentColor"></path>
+                                        </svg>
+                                    </button>
+                                    {% if volunteer.flagged %}
+                                        <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button" aria-label="Unflag submission"><i data-lucide="flag-off"></i></button>
+                                    {% else %}
+                                        <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button" aria-label="Flag submission"><i data-lucide="flag"></i></button>
+                                    {% endif %}
+
+                                </div>
+
+                                <div id="modal-flagged-volunteer-{{ volunteer.id }}" class="modal" aria-hidden="true">
+                                    <div class="modal-content modal-content--submission submission-modal" role="dialog" aria-modal="true" aria-labelledby="flaggedVolunteerDetailsTitle-{{ volunteer.id }}">
+                                        <span class="close" aria-label="Close">&times;</span>
+
+                                        <header class="submission-modal-head">
+                                            <h3 id="flaggedVolunteerDetailsTitle-{{ volunteer.id }}">Volunteer Report</h3>
+                                            <p class="submission-modal-disaster">{% if volunteer.disaster %}{{ volunteer.disaster.name }}{% else %}N/A{% endif %}</p>
+                                            <p class="submission-modal-date">Submitted: {{ volunteer.created_at|date:"n/j/Y, g:i:s A" }}</p>
+                                        </header>
+
+                                        <div class="submission-modal-divider"></div>
+
+                                        <div class="submission-status-wrap">
+                                            <span class="submission-status {% if volunteer.flagged %}is-flagged{% else %}is-active{% endif %}">{% if volunteer.flagged %}Flagged{% else %}Active{% endif %}</span>
+                                        </div>
+
+                                        <div class="submission-id-card">
+                                            <p class="submission-k">Submission ID</p>
+                                            <p class="submission-v submission-v--mono">{{ volunteer.id }}</p>
+                                        </div>
+
+                                        <section class="submission-section">
+                                            <h4>Personal Information</h4>
+                                            <div class="submission-grid">
+                                                <div class="submission-field"><p class="submission-k">Full Name</p><p class="submission-v">{{ volunteer.name }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Email Address</p><p class="submission-v">{% if volunteer.contact_method == 'email' %}{{ volunteer.email|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Phone Number</p><p class="submission-v">{% if volunteer.contact_method == 'phone' %}{{ volunteer.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Preferred Contact</p><p class="submission-v">{{ volunteer.get_contact_method_display|default:'N/A' }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Location</p><p class="submission-v">{{ volunteer.location_volunteered|default:'N/A' }}</p></div>
+                                            </div>
+                                        </section>
+
+                                        <section class="submission-section">
+                                            <h4>Contribution Details</h4>
+                                            <div class="submission-grid">
+                                                <div class="submission-field"><p class="submission-k">Hours Volunteered</p><p class="submission-v submission-v--accent">{{ volunteer.total_hours }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Service Date</p><p class="submission-v">{{ volunteer.date_of_work|date:"n/j/Y" }}</p></div>
+                                                <div class="submission-field submission-field--full"><p class="submission-k">Work Description</p><p class="submission-v">{{ volunteer.work_desc|default:'N/A' }}</p></div>
+                                                {% if volunteer.notes %}
+                                                    <div class="submission-field submission-field--full"><p class="submission-k">Notes</p><p class="submission-v">{{ volunteer.notes }}</p></div>
+                                                {% endif %}
+                                            </div>
+                                        </section>
+
+                                        <section class="submission-section">
+                                            <h4>Equipment Information</h4>
+                                            <div class="submission-grid">
+                                                <div class="submission-field"><p class="submission-k">Equipment Type</p><p class="submission-v">{{ volunteer.get_equipment_display|default:'N/A' }}</p></div>
+                                                {% if volunteer.other_equipment %}
+                                                    <div class="submission-field"><p class="submission-k">Other Equipment</p><p class="submission-v">{{ volunteer.other_equipment }}</p></div>
+                                                {% endif %}
+                                                {% if volunteer.equipment_make_model %}
+                                                    <div class="submission-field"><p class="submission-k">Make / Model</p><p class="submission-v">{{ volunteer.equipment_make_model }}</p></div>
+                                                {% endif %}
+                                                {% if volunteer.equipment_hours %}
+                                                    <div class="submission-field"><p class="submission-k">Equipment Hours</p><p class="submission-v">{{ volunteer.equipment_hours }}</p></div>
+                                                {% endif %}
+                                                <div class="submission-field"><p class="submission-k">Skilled Worker Response</p><p class="submission-v">{{ volunteer.get_skilled_worker_display|default:'N/A' }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Confirmed Skilled Worker</p><p class="submission-v">{% if volunteer.confirmed_skilled_worker %}Yes{% else %}No{% endif %}</p></div>
+                                            </div>
+                                        </section>
+
+                                        {% if volunteer.flagged_reason %}
+                                            <section class="submission-section">
+                                                <h4>Flagged Reasons</h4>
+                                                <div class="reason-list">
+                                                    {% for reason in volunteer.flagged_reason %}
+                                                        <span class="reason-tag">{{ reason }}</span>
+                                                    {% endfor %}
+                                                </div>
+                                            </section>
+                                        {% endif %}
+
+                                        <section class="actions-section">
+                                            <h4>Actions</h4>
+                                            <div class="actions-row">
+                                                {% if volunteer.flagged %}
+                                                    <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button" aria-label="Unflag submission"><i data-lucide="flag-off"></i></button>
+                                                {% else %}
+                                                    <button data-volunteer-id="{{ volunteer.id }}" class="btn-flag js-toggle-flag" type="button" aria-label="Flag submission"><i data-lucide="flag"></i></button>
+                                                {% endif %}
+
+                                                <button data-volunteer-id="{{ volunteer.id }}" class="skilled-icon-btn js-toggle-skilled" type="button" aria-label="{% if volunteer.confirmed_skilled_worker %}Unmark skilled worker{% else %}Mark skilled worker{% endif %}">{% if volunteer.confirmed_skilled_worker %}<svg fill="#000000" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <path d="M213.333 960c0-167.36 56-321.707 149.44-446.4L1406.4 1557.227c-124.693 93.44-279.04 149.44-446.4 149.44-411.627 0-746.667-335.04-746.667-746.667m1493.334 0c0 167.36-56 321.707-149.44 446.4L513.6 362.773c124.693-93.44 279.04-149.44 446.4-149.44 411.627 0 746.667 335.04 746.667 746.667M960 0C429.76 0 0 429.76 0 960s429.76 960 960 960 960-429.76 960-960S1490.24 0 960 0" fill-rule="evenodd"></path> </g></svg><span class="skilled-icon-label">{% if volunteer.confirmed_skilled_worker %}Unmark skilled{% else %}Mark skilled{% endif %}</span>{% else %}<svg fill="#000000" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <path d="M1743.858 267.012 710.747 1300.124 176.005 765.382 0 941.387l710.747 710.871 1209.24-1209.116z" fill-rule="evenodd"></path> </g></svg><span class="skilled-icon-label">{% if volunteer.confirmed_skilled_worker %}Unmark skilled{% else %}Mark skilled{% endif %}</span>{% endif %}</button>
+
+                                                {% if volunteer.deleted %}
+                                                    <form method="POST" action="{% url 'restore_volunteer' volunteer.id %}">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn restore-btn"><i data-lucide="rotate-ccw"></i><span>Restore Submission</span></button>
+                                                    </form>
+                                                    <form method="POST" action="{% url 'permanent_delete_volunteer' volunteer.id %}">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn btn-danger">Permanently Delete</button>
+                                                    </form>
+                                                {% else %}
+                                                    <form method="POST" action="{% url 'delete_volunteer' volunteer.id %}">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn-danger delete-icon-btn" aria-label="Move to trash"><i data-lucide="trash-2"></i></button>
+                                                    </form>
+                                                {% endif %}
+                                            </div>
+                                        </section>
+
+                                        <footer class="submission-modal-foot"></footer>
+                                    </div>
+                                </div>
+                            </li>
+                    {% empty %}
+                        <li class="dash-empty">No volunteers yet.</li>
+                    {% endfor %}
+                </ul>
+            </article>
+
+            <article class="dash-block">
+                <h2>Flagged Donations</h2>
+                <ul class="record-list">
+                    {% for donation in flagged_donations %}
+                            <li class="record-item">
+                                <div>
+                                    <strong>{{ donation.name }}</strong>
+                                    <span> {{ donation.date_of_donation }} | {{ donation.total_hours }} hrs</span>
+                                </div>
+                                <div class="flagged-reason-slot">
+                                    {% if donation.flagged_reason %}
+                                        <div class="reason-list">
+                                            {% for reason in donation.flagged_reason %}
+                                                <span class="reason-tag">{{ reason }}</span>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <div class="reason-list">
+                                            <span class="reason-tag">Flagged</span>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                <div class="actions-row">
+                                    <button class="details-icon-btn open-modal-btn" data-target="modal-flagged-donation-{{ donation.id }}" type="button" aria-label="View details">
+                                        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                            <path fill-rule="evenodd" clip-rule="evenodd" d="M11.9944 15.5C13.9274 15.5 15.4944 13.933 15.4944 12C15.4944 10.067 13.9274 8.5 11.9944 8.5C10.0614 8.5 8.49439 10.067 8.49439 12C8.49439 13.933 10.0614 15.5 11.9944 15.5ZM11.9944 13.4944C11.1691 13.4944 10.5 12.8253 10.5 12C10.5 11.1747 11.1691 10.5056 11.9944 10.5056C12.8197 10.5056 13.4888 11.1747 13.4888 12C13.4888 12.8253 12.8197 13.4944 11.9944 13.4944Z" fill="currentColor"></path>
+                                            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5C7.18879 5 3.9167 7.60905 2.1893 9.47978C0.857392 10.9222 0.857393 13.0778 2.1893 14.5202C3.9167 16.391 7.18879 19 12 19C16.8112 19 20.0833 16.391 21.8107 14.5202C23.1426 13.0778 23.1426 10.9222 21.8107 9.47978C20.0833 7.60905 16.8112 5 12 5ZM3.65868 10.8366C5.18832 9.18002 7.9669 7 12 7C16.0331 7 18.8117 9.18002 20.3413 10.8366C20.9657 11.5128 20.9657 12.4872 20.3413 13.1634C18.8117 14.82 16.0331 17 12 17C7.9669 17 5.18832 14.82 3.65868 13.1634C3.03426 12.4872 3.03426 11.5128 3.65868 10.8366Z" fill="currentColor"></path>
+                                        </svg>
+                                    </button>
+                                    {% if donation.flagged %}
+                                        <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag" type="button" aria-label="Unflag submission"><i data-lucide="flag-off"></i></button>
+                                    {% else %}
+                                        <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag" type="button" aria-label="Flag submission"><i data-lucide="flag"></i></button>
+                                    {% endif %}
+                                </div>
+
+                                <div id="modal-flagged-donation-{{ donation.id }}" class="modal" aria-hidden="true">
+                                    <div class="modal-content modal-content--submission submission-modal" role="dialog" aria-modal="true" aria-labelledby="flaggedDonationDetailsTitle-{{ donation.id }}">
+                                        <span class="close" aria-label="Close">&times;</span>
+                                        <div class="submission-modal-top">
+                                        </div>
+
+                                        <header class="submission-modal-head">
+                                            <h3>Donation Report</h3>
+                                            <p class="submission-modal-disaster">{% if donation.disaster %}{{ donation.disaster.name }}{% else %}N/A{% endif %}</p>
+                                            <p class="submission-modal-date">Submitted: {{ donation.created_at|date:"n/j/Y, g:i:s A" }}</p>
+                                        </header>
+
+                                        <div class="submission-modal-divider"></div>
+
+                                        <div class="submission-status-wrap">
+                                            <span class="submission-status {% if donation.flagged %}is-flagged{% else %}is-active{% endif %}">{% if donation.flagged %}Flagged{% else %}Active{% endif %}</span>
+                                        </div>
+
+                                        <div class="submission-id-card">
+                                            <p class="submission-k">Submission ID</p>
+                                            <p class="submission-v submission-v--mono">{{ donation.id }}</p>
+                                        </div>
+
+                                        <section class="submission-section">
+                                            <h4>Personal Information</h4>
+                                            <div class="submission-grid">
+                                                <div class="submission-field"><p class="submission-k">Full Name</p><p class="submission-v">{{ donation.name }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Email Address</p><p class="submission-v">{% if donation.contact_method == 'email' %}{{ donation.email|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Phone Number</p><p class="submission-v">{% if donation.contact_method == 'phone' %}{{ donation.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Preferred Contact</p><p class="submission-v">{{ donation.get_contact_method_display|default:'N/A' }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Location</p><p class="submission-v">{{ donation.location_donated|default:'N/A' }}</p></div>
+                                            </div>
+                                        </section>
+
+                                        <section class="submission-section">
+                                            <h4>Donation Details</h4>
+                                            <div class="submission-grid">
+                                                <div class="submission-field"><p class="submission-k">Hours</p><p class="submission-v submission-v--accent">{{ donation.total_hours }}</p></div>
+                                                <div class="submission-field"><p class="submission-k">Donation Type</p><p class="submission-v">{{ donation.get_donation_type_display|default:'N/A' }}</p></div>
+                                                {% if donation.material_type %}
+                                                    <div class="submission-field"><p class="submission-k">Material Type</p><p class="submission-v">{{ donation.material_type }}</p></div>
+                                                {% endif %}
+                                                {% if donation.equipment_type %}
+                                                    <div class="submission-field"><p class="submission-k">Equipment Type</p><p class="submission-v">{{ donation.equipment_type }}</p></div>
+                                                {% endif %}
+                                                {% if donation.other_donation_type %}
+                                                    <div class="submission-field"><p class="submission-k">Other Donation Type</p><p class="submission-v">{{ donation.other_donation_type }}</p></div>
+                                                {% endif %}
+                                                <div class="submission-field"><p class="submission-k">Donation Date</p><p class="submission-v">{{ donation.date_of_donation|date:"n/j/Y" }}</p></div>
+                                                <div class="submission-field submission-field--full"><p class="submission-k">Description</p><p class="submission-v">{{ donation.work_desc|default:'N/A' }}</p></div>
+                                                {% if donation.notes %}
+                                                    <div class="submission-field submission-field--full"><p class="submission-k">Notes</p><p class="submission-v">{{ donation.notes }}</p></div>
+                                                {% endif %}
+                                            </div>
+                                        </section>
+
+                                        {% if donation.flagged_reason %}
+                                            <section class="submission-section">
+                                                <h4>Flagged Reasons</h4>
+                                                <div class="reason-list">
+                                                    {% for reason in donation.flagged_reason %}
+                                                        <span class="reason-tag">{{ reason }}</span>
+                                                    {% endfor %}
+                                                </div>
+                                            </section>
+                                        {% endif %}
+
+                                        <section class="actions-section">
+                                            <h4>Actions</h4>
+                                            <div class="actions-row">
+                                                {% if donation.flagged %}
+                                                    <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag" type="button" aria-label="Unflag submission"><i data-lucide="flag-off"></i></button>
+                                                {% else %}
+                                                    <button data-donation-id="{{ donation.id }}" class="btn-flag js-toggle-donation-flag" type="button" aria-label="Flag submission"><i data-lucide="flag"></i></button>
+                                                {% endif %}
+
+                                                {% if donation.deleted %}
+                                                            <form method="POST" action="{% url 'restore_donation' donation.id %}" class="js-ajax-action">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn restore-btn"><i data-lucide="rotate-ccw"></i><span>Restore Submission</span></button>
+                                                    </form>
+                                                            <form method="POST" action="{% url 'permanent_delete_donation' donation.id %}" class="js-ajax-action" data-confirm-message="Are you sure you want to permanently delete this donation? This action cannot be undone.">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn btn-danger">Permanently Delete</button>
+                                                    </form>
+                                                {% else %}
+                                                    <form method="POST" action="{% url 'delete_donation' donation.id %}">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn-danger delete-icon-btn" aria-label="Move to trash"><i data-lucide="trash-2"></i></button>
+                                                    </form>
+                                                {% endif %}
+                                            </div>
+                                        </section>
+
+                                        <footer class="submission-modal-foot"></footer>
+                                    </div>
+                                </div>
+                            </li>
+                    {% empty %}
+                        <li class="dash-empty">No donations yet.</li>
+                    {% endfor %}
+                </ul>
+            </article>
+        </section>
+
+        <section id="analytics-panel" class="dash-grid tab-panel" {% if active_tab != 'analytics-panel' %}hidden{% endif %}>
+            <article class="dash-block">
+                <h2>Analytics</h2>
+                <div class="analytics-chart-wrap">
+                    <canvas id="myChart" data-volunteer-revenue="{{ volunteer_value|default:'0' }}" data-donation-revenue="{{ donation_value|default:'0' }}" data-goal-value="{{ disaster.goal|default:'0' }}"></canvas>
+                </div>
+            </article>
+
+        </section>
+
+        <section id="settings-panel" class="tab-panel" {% if active_tab != 'settings-panel' %}hidden{% endif %}>
+            {% if disaster %}
+                <article class="dash-block settings-shell">
+                    <div class="settings-head">
+                        <div>
+                            <h2 class="settings-title">Disaster Settings</h2>
+                            <p class="settings-subtitle">Configure hourly rates and disaster parameters</p>
+                        </div>
+                        <div class="settings-head-actions">
+                            {% if disaster.active %}
+                                <form method="POST" action="{% url 'close_disaster' disaster.id %}" class="inline-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-danger">CLOSE DISASTER</button>
+                                </form>
+                            {% else %}
+                                <span class="status-pill is-closed">Disaster closed</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="settings-rate-grid">
+                        <div class="settings-rate-card">
+                            <div class="settings-rate-wrap">
+                                <p class="settings-label">Current (base) Hourly Rate</p>
+                                <div class="settings-rate-line">
+                                    <strong id="hourly-rate-display" class="settings-rate-value">${{ disaster.hourly_rate }}</strong>
+                                    <span class="settings-rate-unit">per hour</span>
+                                </div>
+                            </div>
+
+                            <div class="settings-rate-form">
+                                <label class="settings-label" for="hourly-rate">Update Hourly Rate</label>
+                                <div class="settings-rate-actions">
+                                    <input id="hourly-rate" class="settings-input" type="number" step="0.01" value="{{ disaster.hourly_rate }}" {% if not disaster.active %}readonly{% endif %}>
+                                    <button id="hourly-rate-btn" class="btn" type="button" {% if not disaster.active %}disabled aria-disabled="true"{% endif %}>{% if disaster.active %}Save Changes{% else %}Read Only{% endif %}</button>
+                                </div>
+                                <p class="settings-note">Changes will affect future revenue calculations</p>
+                            </div>
+                        </div>
+
+                        <div class="settings-rate-card">
+                            <div class="settings-rate-wrap">
+                                <p class="settings-label">Current Skilled Hourly Rate</p>
+                                <div class="settings-rate-line">
+                                    <strong id="skilled-hourly-rate-display" class="settings-rate-value">${{ disaster.skilled_hourly_rate|floatformat:0 }}</strong>
+                                    <span class="settings-rate-unit">per hour</span>
+                                </div>
+                            </div>
+
+                            <div class="settings-rate-form">
+                                <label class="settings-label" for="skilled-hourly-rate">Update Skilled Hourly Rate</label>
+                                <div class="settings-rate-actions">
+                                    <input id="skilled-hourly-rate" class="settings-input" type="number" step="0.01" value="{{ disaster.skilled_hourly_rate|floatformat:2 }}" {% if not disaster.active %}readonly{% endif %}>
+                                    <button id="skilled-hourly-rate-btn" class="btn" type="button" {% if not disaster.active %}disabled aria-disabled="true"{% endif %}>{% if disaster.active %}Save Changes{% else %}Read Only{% endif %}</button>
+                                </div>
+                                <p class="settings-note">Changes will affect future revenue calculations</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="settings-divider">
+
+                    <div class="disaster-info-block">
+                        <h3>Disaster Information</h3>
+                        <dl class="disaster-info-list">
+                            <div class="disaster-info-row"><dt>Disaster Name:</dt><dd>{{ disaster.name }}</dd></div>
+                            <div class="disaster-info-row"><dt>Location:</dt><dd>{{ disaster.location|default:"N/A" }}</dd></div>
+                            <div class="disaster-info-row"><dt>Status:</dt><dd><span class="status-pill {% if disaster.active %}is-active{% else %}is-closed{% endif %}">{% if disaster.active %}active{% else %}closed{% endif %}</span></dd></div>
+                            <div class="disaster-info-row"><dt>Goal Amount:</dt><dd>{% if disaster.goal %}
+                                
+                                                                                    ${{ disaster.goal|floatformat:2 }}{% else %}0.00{% endif %}</dd></div>
+                            <div class="disaster-info-row"><dt>Created:</dt><dd>{{ disaster.declaration_date|date:"n/j/Y" }}</dd></div>
+                        </dl>
+                    </div>
+
+                    <div class="actions-row disaster-settings-actions">
+                        <button class="btn open-modal-btn" data-target="modal-{{ disaster.id }}" type="button">Edit Disaster</button>
+                    </div>
+                </article>
+            {% else %}
+                <article class="dash-block">
+                    <p>Select a disaster to edit.</p>
+                </article>
+            {% endif %}
+        </section>
+
+        <section id="trash-panel" class="dash-grid tab-panel" {% if active_tab != 'trash-panel' %}hidden{% endif %}>
+            <article class="dash-block">
+                <h2>Deleted Volunteers</h2>
+                <ul class="record-list">
+                    {% for volunteer in deleted_volunteers %}
+                        <li class="record-item">
+                            <div>
+                                <strong>{{ volunteer.name }}</strong>
+                                <span> {{ volunteer.date_of_work }} | {{ volunteer.total_hours }} hrs</span>
+                            </div>
+                            <div class="actions-row">
+                                <button class="details-icon-btn open-modal-btn" data-target="modal-trash-volunteer-{{ volunteer.id }}" type="button" aria-label="View details">
+                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <path fill-rule="evenodd" clip-rule="evenodd" d="M11.9944 15.5C13.9274 15.5 15.4944 13.933 15.4944 12C15.4944 10.067 13.9274 8.5 11.9944 8.5C10.0614 8.5 8.49439 10.067 8.49439 12C8.49439 13.933 10.0614 15.5 11.9944 15.5ZM11.9944 13.4944C11.1691 13.4944 10.5 12.8253 10.5 12C10.5 11.1747 11.1691 10.5056 11.9944 10.5056C12.8197 10.5056 13.4888 11.1747 13.4888 12C13.4888 12.8253 12.8197 13.4944 11.9944 13.4944Z" fill="currentColor"></path>
+                                        <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5C7.18879 5 3.9167 7.60905 2.1893 9.47978C0.857392 10.9222 0.857393 13.0778 2.1893 14.5202C3.9167 16.391 7.18879 19 12 19C16.8112 19 20.0833 16.391 21.8107 14.5202C23.1426 13.0778 23.1426 10.9222 21.8107 9.47978C20.0833 7.60905 16.8112 5 12 5ZM3.65868 10.8366C5.18832 9.18002 7.9669 7 12 7C16.0331 7 18.8117 9.18002 20.3413 10.8366C20.9657 11.5128 20.9657 12.4872 20.3413 13.1634C18.8117 14.82 16.0331 17 12 17C7.9669 17 5.18832 14.82 3.65868 13.1634C3.03426 12.4872 3.03426 11.5128 3.65868 10.8366Z" fill="currentColor"></path>
+                                    </svg>
+                                </button>
+                                <form method="POST" action="{% url 'restore_volunteer' volunteer.id %}" class="js-ajax-action">
+                                    {% csrf_token %}
+                                    <button class="btn restore-btn" type="submit"><i data-lucide="rotate-ccw"></i><span>Restore</span></button>
+                                </form>
+                                <form method="POST" action="{% url 'permanent_delete_volunteer' volunteer.id %}" class="js-ajax-action" data-confirm-message="Are you sure you want to permanently delete this volunteer? This action cannot be undone.">
+                                    {% csrf_token %}
+                                    <button class="btn btn-danger btn-danger-compact" type="submit">Permanently Delete</button>
+                                </form>
+                            </div>
+
+                            <div id="modal-trash-volunteer-{{ volunteer.id }}" class="modal" aria-hidden="true">
+                                <div class="modal-content modal-content--submission submission-modal" role="dialog" aria-modal="true" aria-labelledby="trashVolunteerDetailsTitle-{{ volunteer.id }}">
+                                    <span class="close" aria-label="Close">&times;</span>
+                                    <header class="submission-modal-head">
+                                        <h3 id="trashVolunteerDetailsTitle-{{ volunteer.id }}">Volunteer Report</h3>
+                                        <p class="submission-modal-disaster">{% if volunteer.disaster %}{{ volunteer.disaster.name }}{% else %}N/A{% endif %}</p>
+                                        <p class="submission-modal-date">Submitted: {{ volunteer.created_at|date:"n/j/Y, g:i:s A" }}</p>
+                                    </header>
+                                    <div class="submission-modal-divider"></div>
+
+                                    <div class="submission-status-wrap">
+                                        <span class="submission-status is-flagged">Deleted</span>
+                                    </div>
+
+                                    <div class="submission-id-card">
+                                        <p class="submission-k">Submission ID</p>
+                                        <p class="submission-v submission-v--mono">{{ volunteer.id }}</p>
+                                    </div>
+
+                                    <section class="submission-section">
+                                        <h4>Personal Information</h4>
+                                        <div class="submission-grid">
+                                            <div class="submission-field"><p class="submission-k">Full Name</p><p class="submission-v">{{ volunteer.name }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Email Address</p><p class="submission-v">{% if volunteer.contact_method == 'email' %}{{ volunteer.email|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Phone Number</p><p class="submission-v">{% if volunteer.contact_method == 'phone' %}{{ volunteer.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Preferred Contact</p><p class="submission-v">{{ volunteer.get_contact_method_display|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Location</p><p class="submission-v">{{ volunteer.location_volunteered|default:'N/A' }}</p></div>
+                                        </div>
+                                    </section>
+
+                                    <section class="submission-section">
+                                        <h4>Contribution Details</h4>
+                                        <div class="submission-grid">
+                                            <div class="submission-field"><p class="submission-k">Hours Volunteered</p><p class="submission-v submission-v--accent">{{ volunteer.total_hours }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Service Date</p><p class="submission-v">{{ volunteer.date_of_work|date:"n/j/Y" }}</p></div>
+                                            <div class="submission-field submission-field--full"><p class="submission-k">Work Description</p><p class="submission-v">{{ volunteer.work_desc|default:'N/A' }}</p></div>
+                                            <div class="submission-field submission-field--full"><p class="submission-k">Notes</p><p class="submission-v">{{ volunteer.notes|default:'N/A' }}</p></div>
+                                        </div>
+                                    </section>
+
+                                    <section class="submission-section">
+                                        <h4>Equipment Information</h4>
+                                        <div class="submission-grid">
+                                            <div class="submission-field"><p class="submission-k">Equipment Type</p><p class="submission-v">{{ volunteer.get_equipment_display|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Other Equipment</p><p class="submission-v">{{ volunteer.other_equipment|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Make / Model</p><p class="submission-v">{{ volunteer.equipment_make_model|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Equipment Hours</p><p class="submission-v">{{ volunteer.equipment_hours|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Skilled Worker Response</p><p class="submission-v">{{ volunteer.get_skilled_worker_display|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Confirmed Skilled Worker</p><p class="submission-v">{% if volunteer.confirmed_skilled_worker %}Yes{% else %}No{% endif %}</p></div>
+                                        </div>
+                                    </section>
+
+                                    {% if volunteer.flagged_reason %}
+                                        <section class="submission-section">
+                                            <h4>Flagged Reasons</h4>
+                                            <div class="reason-list">
+                                                {% for reason in volunteer.flagged_reason %}
+                                                    <span class="reason-tag">{{ reason }}</span>
+                                                {% endfor %}
+                                            </div>
+                                        </section>
+                                    {% endif %}
+
+                                    <section class="actions-section">
+                                        <h4>Actions</h4>
+                                        <div class="actions-row">
+                                            <form method="POST" action="{% url 'restore_volunteer' volunteer.id %}" class="js-ajax-action">
+                                                {% csrf_token %}
+                                                <button class="btn restore-btn" type="submit"><i data-lucide="rotate-ccw"></i><span>Restore</span></button>
+                                            </form>
+                                            <form method="POST" action="{% url 'permanent_delete_volunteer' volunteer.id %}" class="js-ajax-action" data-confirm-message="Are you sure you want to permanently delete this volunteer? This action cannot be undone.">
+                                                {% csrf_token %}
+                                                <button class="btn btn-danger btn-danger-compact" type="submit">Permanently Delete</button>
+                                            </form>
+                                        </div>
+                                    </section>
+                                </div>
+                            </div>
+                        </li>
+                    {% empty %}
+                        <li class="dash-empty">No deleted volunteers.</li>
+                    {% endfor %}
+                </ul>
+            </article>
+
+            <article class="dash-block">
+                <h2>Deleted Donations</h2>
+                <ul class="record-list">
+                    {% for donation in deleted_donations %}
+                        <li class="record-item">
+                            <div>
+                                <strong>{{ donation.name }}</strong>
+                                <span> {{ donation.date_of_donation }} | {{ donation.total_hours }} hrs</span>
+                            </div>
+                            <div class="actions-row">
+                                <button class="details-icon-btn open-modal-btn" data-target="modal-trash-donation-{{ donation.id }}" type="button" aria-label="View details">
+                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <path fill-rule="evenodd" clip-rule="evenodd" d="M11.9944 15.5C13.9274 15.5 15.4944 13.933 15.4944 12C15.4944 10.067 13.9274 8.5 11.9944 8.5C10.0614 8.5 8.49439 10.067 8.49439 12C8.49439 13.933 10.0614 15.5 11.9944 15.5ZM11.9944 13.4944C11.1691 13.4944 10.5 12.8253 10.5 12C10.5 11.1747 11.1691 10.5056 11.9944 10.5056C12.8197 10.5056 13.4888 11.1747 13.4888 12C13.4888 12.8253 12.8197 13.4944 11.9944 13.4944Z" fill="currentColor"></path>
+                                        <path fill-rule="evenodd" clip-rule="evenodd" d="M12 5C7.18879 5 3.9167 7.60905 2.1893 9.47978C0.857392 10.9222 0.857393 13.0778 2.1893 14.5202C3.9167 16.391 7.18879 19 12 19C16.8112 19 20.0833 16.391 21.8107 14.5202C23.1426 13.0778 23.1426 10.9222 21.8107 9.47978C20.0833 7.60905 16.8112 5 12 5ZM3.65868 10.8366C5.18832 9.18002 7.9669 7 12 7C16.0331 7 18.8117 9.18002 20.3413 10.8366C20.9657 11.5128 20.9657 12.4872 20.3413 13.1634C18.8117 14.82 16.0331 17 12 17C7.9669 17 5.18832 14.82 3.65868 13.1634C3.03426 12.4872 3.03426 11.5128 3.65868 10.8366Z" fill="currentColor"></path>
+                                    </svg>
+                                </button>
+                                <form method="POST" action="{% url 'restore_donation' donation.id %}" class="js-ajax-action">
+                                    {% csrf_token %}
+                                    <button class="btn restore-btn" type="submit"><i data-lucide="rotate-ccw"></i><span>Restore</span></button>
+                                </form>
+                                <form method="POST" action="{% url 'permanent_delete_donation' donation.id %}" class="js-ajax-action" data-confirm-message="Are you sure you want to permanently delete this donation? This action cannot be undone.">
+                                    {% csrf_token %}
+                                    <button class="btn btn-danger btn-danger-compact" type="submit">Permanently Delete</button>
+                                </form>
+                            </div>
+
+                            <div id="modal-trash-donation-{{ donation.id }}" class="modal" aria-hidden="true">
+                                <div class="modal-content modal-content--submission submission-modal" role="dialog" aria-modal="true" aria-labelledby="trashDonationDetailsTitle-{{ donation.id }}">
+                                    <span class="close" aria-label="Close">&times;</span>
+                                    <div class="submission-modal-top">
+                                        <h2 id="trashDonationDetailsTitle-{{ donation.id }}">Donation Submission Details</h2>
+                                    </div>
+                                    <header class="submission-modal-head">
+                                        <h3>Donation Report</h3>
+                                        <p class="submission-modal-disaster">{% if donation.disaster %}{{ donation.disaster.name }}{% else %}N/A{% endif %}</p>
+                                        <p class="submission-modal-date">Submitted: {{ donation.created_at|date:"n/j/Y, g:i:s A" }}</p>
+                                    </header>
+                                    <div class="submission-modal-divider"></div>
+
+                                    <div class="submission-status-wrap">
+                                        <span class="submission-status is-flagged">Deleted</span>
+                                    </div>
+
+                                    <div class="submission-id-card">
+                                        <p class="submission-k">Submission ID</p>
+                                        <p class="submission-v submission-v--mono">{{ donation.id }}</p>
+                                    </div>
+
+                                    <section class="submission-section">
+                                        <h4>Personal Information</h4>
+                                        <div class="submission-grid">
+                                            <div class="submission-field"><p class="submission-k">Full Name</p><p class="submission-v">{{ donation.name }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Email Address</p><p class="submission-v">{% if donation.contact_method == 'email' %}{{ donation.email|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Phone Number</p><p class="submission-v">{% if donation.contact_method == 'phone' %}{{ donation.phone_number|default:'N/A' }}{% else %}N/A{% endif %}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Preferred Contact</p><p class="submission-v">{{ donation.get_contact_method_display|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Location</p><p class="submission-v">{{ donation.location_donated|default:'N/A' }}</p></div>
+                                        </div>
+                                    </section>
+
+                                    <section class="submission-section">
+                                        <h4>Donation Details</h4>
+                                        <div class="submission-grid">
+                                            <div class="submission-field"><p class="submission-k">Hours</p><p class="submission-v submission-v--accent">{{ donation.total_hours }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Donation Type</p><p class="submission-v">{{ donation.get_donation_type_display|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Material Type</p><p class="submission-v">{{ donation.material_type|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Equipment Type</p><p class="submission-v">{{ donation.equipment_type|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Other Donation Type</p><p class="submission-v">{{ donation.other_donation_type|default:'N/A' }}</p></div>
+                                            <div class="submission-field"><p class="submission-k">Donation Date</p><p class="submission-v">{{ donation.date_of_donation|date:"n/j/Y" }}</p></div>
+                                            <div class="submission-field submission-field--full"><p class="submission-k">Description</p><p class="submission-v">{{ donation.work_desc|default:'N/A' }}</p></div>
+                                            <div class="submission-field submission-field--full"><p class="submission-k">Notes</p><p class="submission-v">{{ donation.notes|default:'N/A' }}</p></div>
+                                        </div>
+                                    </section>
+
+                                    {% if donation.flagged_reason %}
+                                        <section class="submission-section">
+                                            <h4>Flagged Reasons</h4>
+                                            <div class="reason-list">
+                                                {% for reason in donation.flagged_reason %}
+                                                    <span class="reason-tag">{{ reason }}</span>
+                                                {% endfor %}
+                                            </div>
+                                        </section>
+                                    {% endif %}
+
+                                    <section class="actions-section">
+                                        <h4>Actions</h4>
+                                        <div class="actions-row">
+                                            <form method="POST" action="{% url 'restore_donation' donation.id %}" class="js-ajax-action">
+                                                {% csrf_token %}
+                                                <button class="btn restore-btn" type="submit"><i data-lucide="rotate-ccw"></i><span>Restore</span></button>
+                                            </form>
+                                            <form method="POST" action="{% url 'permanent_delete_donation' donation.id %}" class="js-ajax-action" data-confirm-message="Are you sure you want to permanently delete this donation? This action cannot be undone.">
+                                                {% csrf_token %}
+                                                <button class="btn btn-danger btn-danger-compact" type="submit">Permanently Delete</button>
+                                            </form>
+                                        </div>
+                                    </section>
+                                </div>
+                            </div>
+                        </li>
+                    {% empty %}
+                        <li class="dash-empty">No deleted donations.</li>
+                    {% endfor %}
+                </ul>
+            </article>
+        </section>
+
+        {% if disaster %}
+            <div id="modal-{{ disaster.id }}" class="modal" aria-hidden="true">
+                <div class="modal-content modal-content--form" role="dialog" aria-modal="true" aria-labelledby="editDisasterTitle-{{ disaster.id }}">
+                    <span class="close" aria-label="Close">&times;</span>
+                    <h2 id="editDisasterTitle-{{ disaster.id }}">Editing: {{ disaster.name }}</h2>
+                    <form method="post" action="{% url 'edit_disaster' disaster.id %}">
+                        {% csrf_token %}
+                        <div class="form-field-grid">
+                            <div class="form-field-group">
+                                {{ edit_form.name.label_tag }}
+                                {{ edit_form.name }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.number.label_tag }}
+                                {{ edit_form.number }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.type.label_tag }}
+                                {{ edit_form.type }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.category.label_tag }}
+                                {{ edit_form.category }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.size.label_tag }}
+                                {{ edit_form.size }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.declaration_date.label_tag }}
+                                {{ edit_form.declaration_date }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.completion_date.label_tag }}
+                                {{ edit_form.completion_date }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.start_date.label_tag }}
+                                {{ edit_form.start_date }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.end_date.label_tag }}
+                                {{ edit_form.end_date }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.location.label_tag }}
+                                {{ edit_form.location }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.process_step.label_tag }}
+                                {{ edit_form.process_step }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.applicant.label_tag }}
+                                {{ edit_form.applicant }}
+                            </div>
+                            <div class="form-field-group">
+                                {{ edit_form.goal.label_tag }}
+                                {{ edit_form.goal }}
+                            </div>
+                        </div>
+                        <button type="submit" class="btn modal-form-submit">Save Changes</button>
+                    </form>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{% static 'js/admin_dashboard.js' %}"></script>
+
+{% endblock content %}
+
